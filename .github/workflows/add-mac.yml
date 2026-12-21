@@ -1,0 +1,24 @@
+# Takes the Mac app from a finished build and adds it to a release. The address works for a few minutes only.
+name: Add the Mac app
+on:
+  workflow_dispatch:
+    inputs:
+      from: { description: Address of the build's files, required: true }
+      tag: { description: Release to add it to, required: true }
+permissions:
+  contents: write
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch, check, add
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          from=$(jq -r .inputs.from "$GITHUB_EVENT_PATH"); echo "::add-mask::$from"; tag=$(jq -r .inputs.tag "$GITHUB_EVENT_PATH")
+          curl -fsSL --retry 3 -o build.zip "$from" && unzip -q build.zip && ls -l
+          want=$(grep -A1 'url: .*\.dmg' latest-mac.yml | sed -n 's/.*sha512: //p'); is=$(openssl dgst -sha512 -binary ./*.dmg | base64 -w0)
+          echo "listed $want"; echo "is     $is"; [ -n "$want" ] && [ "$want" = "$is" ]
+          mv ./*.dmg Amber.dmg && sha256sum Amber.dmg
+          gh release upload "$tag" Amber.dmg -R "$GITHUB_REPOSITORY"
